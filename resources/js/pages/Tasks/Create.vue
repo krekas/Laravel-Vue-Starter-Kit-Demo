@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import InputError from '@/components/InputError.vue';
 import { Button } from '@/components/ui/button';
-import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import AppLayout from '@/layouts/AppLayout.vue';
-import { cn } from '@/lib/utils';
+import { Head, Form } from '@inertiajs/vue3';
 import { type BreadcrumbItem, type TaskCategory } from '@/types';
-import { Head, useForm } from '@inertiajs/vue3';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Calendar } from '@/components/ui/calendar';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import { DateFormatter, getLocalTimeZone } from '@internationalized/date';
 import { CalendarIcon } from 'lucide-vue-next';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Ref, ref, toRaw } from 'vue';
+import { DateValue } from 'reka-ui';
 import { Card, CardContent, CardFooter } from '@/components/ui/card';
 
-const df = new DateFormatter('en-US', {
-    dateStyle: 'long',
-});
+const breadcrumbs: BreadcrumbItem[] = [
+    { title: 'Dashboard', href: '/dashboard' },
+    { title: 'Tasks', href: '/tasks' },
+    { title: 'Create', href: '/tasks/create' },
+];
 
 interface Props {
     categories: TaskCategory[];
@@ -26,54 +30,39 @@ const props = defineProps<Props>();
 
 const categories = props.categories;
 
-const breadcrumbs: BreadcrumbItem[] = [
-    { title: 'Dashboard', href: '/dashboard' },
-    { title: 'Tasks', href: '/tasks' },
-    { title: 'Create', href: '/tasks' },
-];
-
-const form = useForm({
-    name: '',
-    due_date: null,
-    media: '',
-    categories: [],
+const df = new DateFormatter('en-US', {
+    dateStyle: 'long',
 });
 
-const fileSelected = (event: Event) => {
-    const target = event.target as HTMLInputElement;
-    const file = target.files?.[0];
-
-    if (!file) {
-        return;
-    }
-
-    form.media = file;
-};
-
-const submitForm = () => {
-    form.transform((data) => ({
-        ...data,
-        due_date: data.due_date ? data.due_date.toDate(getLocalTimeZone()) : null,
-    })).post(route('tasks.store'), {
-        forceFormData: true,
-        preserveScroll: true,
-    });
-};
+const due_date = ref() as Ref<DateValue>;
+const selectedCategories = ref<number[]>([]);
 </script>
 
 <template>
     <AppLayout :breadcrumbs="breadcrumbs">
         <Head title="Create Task" />
         <div class="flex h-full flex-1 flex-col gap-4 rounded-xl p-4">
-            <form class="space-y-6" @submit.prevent="submitForm">
+            <Form
+                method="post"
+                :action="route('tasks.store')"
+                :transform="
+                    (data) => ({
+                        ...data,
+                        due_date: due_date ? toRaw(due_date).toString() : null,
+                        categories: selectedCategories,
+                    })
+                "
+                v-slot="{ errors, processing, progress }"
+                class="space-y-6"
+            >
                 <Card class="py-6">
                     <CardContent class="grid grid-cols-3 gap-4 space-y-6">
                         <div class="grid gap-2">
                             <Label htmlFor="name">Task Name *</Label>
 
-                            <Input id="name" v-model="form.name" class="mt-1 block w-full" />
+                            <Input id="name" name="name" class="mt-1 block w-full" />
 
-                            <InputError :message="form.errors.name" />
+                            <InputError :message="errors.name" />
                         </div>
 
                         <div class="grid gap-2">
@@ -83,49 +72,49 @@ const submitForm = () => {
                                 <PopoverTrigger as-child>
                                     <Button
                                         variant="outline"
-                                        :class="cn('w-[280px] justify-start text-left font-normal', !form.due_date && 'text-muted-foreground')"
+                                        :class="cn('w-[280px] justify-start text-left font-normal', !due_date && 'text-muted-foreground')"
                                     >
                                         <CalendarIcon class="mr-2 h-4 w-4" />
-                                        {{ form.due_date ? df.format(form.due_date.toDate(getLocalTimeZone())) : 'Pick a date' }}
+                                        {{ due_date ? df.format(due_date.toDate(getLocalTimeZone())) : 'Pick a date' }}
                                     </Button>
                                 </PopoverTrigger>
                                 <PopoverContent class="w-auto p-0">
-                                    <Calendar v-model="form.due_date" initial-focus />
+                                    <Calendar v-model="due_date" initial-focus />
                                 </PopoverContent>
                             </Popover>
 
-                            <InputError :message="form.errors.due_date" />
+                            <InputError :message="errors.due_date" />
                         </div>
 
                         <div class="grid gap-2">
                             <Label htmlFor="name">Media</Label>
 
-                            <Input type="file" id="name" v-on:change="fileSelected($event)" class="mt-1 block w-full" />
+                            <Input type="file" id="media" name="media" class="mt-1 block w-full" />
 
-                            <progress v-if="form.progress" :value="form.progress.percentage" max="100">{form.progress.percentage}%</progress>
+                            <progress v-if="progress" :value="progress.percentage" max="100">{progress.percentage}%</progress>
 
-                            <InputError :message="form.errors.media" />
+                            <InputError :message="errors.media" />
                         </div>
 
                         <div class="grid gap-2">
-                            <Label htmlFor="categories">Categories</Label>
+                            <Label htmlFor="selectedCategories">Categories</Label>
 
-                            <ToggleGroup type="multiple" variant="outline" size="lg" v-model="form.categories">
+                            <ToggleGroup type="multiple" variant="outline" size="lg" v-model="selectedCategories">
                                 <ToggleGroupItem v-for="category in categories" :key="category.id" :value="category.id">
                                     {{ category.name }}
                                 </ToggleGroupItem>
                             </ToggleGroup>
 
-                            <InputError :message="form.errors.categories" />
+                            <InputError :message="errors.categories" />
                         </div>
                     </CardContent>
                     <CardFooter>
                         <div class="flex items-center gap-4">
-                            <Button :disabled="form.processing" variant="default">Create Task</Button>
+                            <Button :disabled="processing" variant="default">Create Task</Button>
                         </div>
                     </CardFooter>
                 </Card>
-            </form>
+            </Form>
         </div>
     </AppLayout>
 </template>

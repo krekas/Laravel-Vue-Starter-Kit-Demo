@@ -16,7 +16,7 @@ class TaskController extends Controller
         return Inertia::render('Tasks/Index', [
             'tasks' => Task::query()
                 ->with(['media', 'taskCategories'])
-                ->when($request->has('categories'), function ($query) use ($request) {// [tl! add:start]
+                ->when($request->has('categories'), function ($query) use ($request) {
                     $query->whereHas('taskCategories', function ($query) use ($request) {
                         $query->whereIn('id', $request->query('categories'));
                     });
